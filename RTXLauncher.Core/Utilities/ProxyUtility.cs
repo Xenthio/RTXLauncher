@@ -104,4 +104,43 @@ public static class ProxyUtility
 			File.Move(d3d9, d3d9 + ".disabled", overwrite: true);
 		}
 	}
+
+	// The proxy's Garry's Mod addon (its Lua: the light tools), as its package
+	// holds it and where it goes in an installation.
+	public const string AddonName = "sourcept";
+
+	/// <summary>The addon's folder in an installation: garrysmod/addons/sourcept.</summary>
+	public static string GetAddonFolder(string installDir) => Path.Combine(installDir, "garrysmod", "addons", AddonName);
+
+	/// <summary>
+	/// The addon in an extracted proxy package: a folder addons/sourcept with a
+	/// lua folder in it. Null when the package has none (older packages).
+	/// </summary>
+	public static string? FindAddon(string extractedDir) =>
+		Directory.GetDirectories(extractedDir, AddonName, SearchOption.AllDirectories)
+			.Where(dir => string.Equals(Path.GetFileName(Path.GetDirectoryName(dir)), "addons", StringComparison.OrdinalIgnoreCase)
+				&& Directory.Exists(Path.Combine(dir, "lua")))
+			.OrderBy(dir => dir.Length)
+			.FirstOrDefault();
+
+	/// <summary>
+	/// Puts the package's addon in place of the installation's (files an older
+	/// one had and this one has not go with it). A link there (a developer's)
+	/// is removed, not followed.
+	/// </summary>
+	public static void DeployAddon(string addonDir, string installDir)
+	{
+		var destination = GetAddonFolder(installDir);
+		if (Directory.Exists(destination))
+		{
+			var linked = new DirectoryInfo(destination).Attributes.HasFlag(FileAttributes.ReparsePoint);
+			Directory.Delete(destination, recursive: !linked);
+		}
+		foreach (var file in Directory.GetFiles(addonDir, "*", SearchOption.AllDirectories))
+		{
+			var target = Path.Combine(destination, Path.GetRelativePath(addonDir, file));
+			Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+			File.Copy(file, target, overwrite: true);
+		}
+	}
 }

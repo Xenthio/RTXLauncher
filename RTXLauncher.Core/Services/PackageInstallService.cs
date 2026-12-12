@@ -253,7 +253,9 @@ bin/win64/usd_ms.dll
 
 	/// <summary>
 	/// Installs the OpenRemix shader API proxy: its shaderapidx9.dll replaces the
-	/// game's in bin/win64, which becomes shaderapidx9_orig.dll (ProxyUtility).
+	/// game's in bin/win64, which becomes shaderapidx9_orig.dll (ProxyUtility),
+	/// and its addon (the light tools), where the package has one, replaces
+	/// garrysmod/addons/sourcept.
 	/// </summary>
 	public Task InstallProxyPackageAsync(GitHubRelease release, string installDir, IProgress<InstallProgressReport> progress) =>
 		InstallFromReleaseAsync(release, ProxyAsset, progress, (extracted, p) => InstallProxyFromFolderAsync(extracted, installDir, p));
@@ -311,6 +313,11 @@ bin/win64/usd_ms.dll
 			?? throw new Exception($"The package holds no OpenRemix {ProxyUtility.ProxyName}.");
 		progress.Report(new InstallProgressReport { Message = "Putting the shader API proxy in place...", Percentage = 50 });
 		ProxyUtility.Deploy(proxy, ProxyUtility.GetWin64Folder(installDir));
+		if (ProxyUtility.FindAddon(extracted) is { } addon && Directory.Exists(Path.Combine(installDir, "garrysmod")))
+		{
+			progress.Report(new InstallProgressReport { Message = "Putting the proxy's addon in place...", Percentage = 80 });
+			ProxyUtility.DeployAddon(addon, installDir);
+		}
 		progress.Report(new InstallProgressReport { Message = "Shader API proxy installed successfully!", Percentage = 100 });
 		return Task.CompletedTask;
 	}

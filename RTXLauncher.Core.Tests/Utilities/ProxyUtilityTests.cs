@@ -117,6 +117,51 @@ public class ProxyUtilityTests : IDisposable
 		Assert.True(File.Exists(Win64("d3d9.dll.disabled")));
 	}
 
+	private string WriteProxyZip(params string[] addonFiles)
+	{
+		var zipPath = Path.Combine(_testDirectory, $"shaderapidx9-x64-{Guid.NewGuid():N}.zip");
+		using var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create);
+		foreach (var name in addonFiles.Prepend(ProxyUtility.ProxyName))
+		{
+			using var writer = new StreamWriter(zip.CreateEntry(name).Open(), Encoding.ASCII);
+			writer.Write(name == ProxyUtility.ProxyName ? ProxyDll : name);
+		}
+		return zipPath;
+	}
+
+	[Fact]
+	public async Task InstallProxyFromLocalZip_ReplacesTheAddon()
+	{
+		var installDir = Path.Combine(_testDirectory, "install");
+		File.WriteAllText(Win64(ProxyUtility.ProxyName), GameDll);
+		var addon = ProxyUtility.GetAddonFolder(installDir);
+		Directory.CreateDirectory(Path.Combine(addon, "lua", "autorun"));
+		File.WriteAllText(Path.Combine(addon, "lua", "autorun", "old.lua"), "old");
+		var zipPath = WriteProxyZip("addons/sourcept/lua/autorun/sourcept_lights.lua", "addons/sourcept/lua/entities/sourcept_light.lua");
+
+		await new PackageInstallService().InstallProxyFromLocalZipAsync(zipPath, installDir, new Progress<InstallProgressReport>());
+
+		Assert.True(ProxyUtility.IsDeployed(_win64));
+		Assert.True(File.Exists(Path.Combine(addon, "lua", "autorun", "sourcept_lights.lua")));
+		Assert.True(File.Exists(Path.Combine(addon, "lua", "entities", "sourcept_light.lua")));
+		Assert.False(File.Exists(Path.Combine(addon, "lua", "autorun", "old.lua")));
+	}
+
+	[Fact]
+	public async Task InstallProxyFromLocalZip_WithoutAnAddon_LeavesTheInstalledOne()
+	{
+		var installDir = Path.Combine(_testDirectory, "install");
+		File.WriteAllText(Win64(ProxyUtility.ProxyName), GameDll);
+		var kept = Path.Combine(ProxyUtility.GetAddonFolder(installDir), "lua", "autorun", "kept.lua");
+		Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
+		File.WriteAllText(kept, "kept");
+
+		await new PackageInstallService().InstallProxyFromLocalZipAsync(WriteProxyZip(), installDir, new Progress<InstallProgressReport>());
+
+		Assert.True(ProxyUtility.IsDeployed(_win64));
+		Assert.True(File.Exists(kept));
+	}
+
 	[Fact]
 	public async Task InstallOpenRemixFromLocalZip_CopiesTheRuntimeIntoOpenremix()
 	{
