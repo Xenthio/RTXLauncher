@@ -71,7 +71,7 @@ public partial class AdvancedInstallViewModel : PageViewModel
 		// To add a new package, you just add it to this list! OpenRemix and its
 		// shader API proxy replace RTX Remix, its binary patches and the fixes
 		// package (PatcherPackageViewModel, FixesPackageViewModel).
-		Packages.Add(new ReleasePackageViewModel(_githubService, _messenger, _installedPackagesService, new ReleasePackage(
+		Packages.Add(new ReleasePackageViewModel(_githubService, _messenger, _installedPackagesService, () => ManualVanillaPath, new ReleasePackage(
 			"OpenRemix",
 			PackageInstallService.OpenRemixOwner, PackageInstallService.OpenRemixRepo,
 			"Select OpenRemix runtime zip (openremix-windows-x64.zip)",
@@ -79,7 +79,7 @@ public partial class AdvancedInstallViewModel : PageViewModel
 			_packageInstallService.InstallOpenRemixFromLocalZipAsync,
 			() => _installedPackagesService.GetRemixVersionAsync(),
 			(source, version, name) => _installedPackagesService.SetRemixVersionAsync(source, version, name))));
-		Packages.Add(new ReleasePackageViewModel(_githubService, _messenger, _installedPackagesService, new ReleasePackage(
+		Packages.Add(new ReleasePackageViewModel(_githubService, _messenger, _installedPackagesService, () => ManualVanillaPath, new ReleasePackage(
 			"OpenRemix shader API proxy",
 			PackageInstallService.ProxyOwner, PackageInstallService.ProxyRepo,
 			"Select shader API proxy zip (shaderapidx9-x64.zip)",
@@ -87,7 +87,7 @@ public partial class AdvancedInstallViewModel : PageViewModel
 			_packageInstallService.InstallProxyFromLocalZipAsync,
 			() => _installedPackagesService.GetProxyVersionAsync(),
 			(source, version, name) => _installedPackagesService.SetProxyVersionAsync(source, version, name))));
-		Packages.Add(new ReleasePackageViewModel(_githubService, _messenger, _installedPackagesService, new ReleasePackage(
+		Packages.Add(new ReleasePackageViewModel(_githubService, _messenger, _installedPackagesService, () => ManualVanillaPath, new ReleasePackage(
 			"DXVK",
 			PackageInstallService.DxvkOwner, PackageInstallService.DxvkRepo,
 			"Select DXVK release archive (dxvk-*.tar.gz)",
@@ -692,11 +692,13 @@ public partial class ReleasePackageViewModel : InstallablePackageViewModel
 	private readonly IMessenger _messenger;
 	private readonly ReleasePackage _package;
 	private readonly Dictionary<string, ReleaseChannel> _sources;
+	private readonly Func<string?> _getManualVanillaPath;
 
-	public ReleasePackageViewModel(GitHubService githubService, IMessenger messenger, InstalledPackagesService installedPackagesService, ReleasePackage package)
+	public ReleasePackageViewModel(GitHubService githubService, IMessenger messenger, InstalledPackagesService installedPackagesService, Func<string?> getManualVanillaPath, ReleasePackage package)
 		: base(githubService, installedPackagesService)
 	{
 		Title = package.Title;
+		_getManualVanillaPath = getManualVanillaPath;
 		_messenger = messenger;
 		_package = package;
 		_sources = new();
@@ -792,10 +794,27 @@ public partial class ReleasePackageViewModel : InstallablePackageViewModel
 			progress.Report(new InstallProgressReport { Message = "ERROR: Could not find a valid RTX GMod installation directory.", Percentage = 100 });
 			return;
 		}
+		// An installation made before the main branch shipped the 64-bit game
+		// takes it from the Garry's Mod installation.
 		if (!GarrysModUtility.Has64BitBinaries(installDir))
 		{
-			progress.Report(new InstallProgressReport { Message = "ERROR: This installation has no 64-bit binaries (gmod_win64.exe and bin/win64), which OpenRemix needs.", Percentage = 100 });
-			return;
+			progress.Report(new InstallProgressReport { Message = "Adding the 64-bit game from the Garry's Mod installation...", Percentage = 0 });
+			var vanillaDir = GarrysModUtility.GetVanillaInstallFolder(_getManualVanillaPath());
+			bool added;
+			try
+			{
+				added = await Task.Run(() => GarrysModUtility.Add64BitBinaries(vanillaDir, installDir));
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				progress.Report(new InstallProgressReport { Message = $"ERROR: Could not copy the 64-bit game into this installation: {ex.Message}", Percentage = 100 });
+				return;
+			}
+			if (!added)
+			{
+				progress.Report(new InstallProgressReport { Message = "ERROR: Neither this installation nor Steam's Garry's Mod has the 64-bit game (gmod_win64.exe and bin/win64), which OpenRemix needs. Update Garry's Mod through Steam on the main branch.", Percentage = 100 });
+				return;
+			}
 		}
 
 		IsBusy = true;

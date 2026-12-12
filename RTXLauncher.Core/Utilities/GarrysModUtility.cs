@@ -145,6 +145,37 @@ public static class GarrysModUtility
 	}
 
 	/// <summary>
+	/// Gives an installation the 64-bit binaries of a Garry's Mod installation
+	/// that has them, where it has none: one made from the main branch before
+	/// that shipped the 64-bit game (it has the 32-bit files only). Copies
+	/// gmod_win64.exe and the files of bin/win64 that the installation lacks;
+	/// nothing it has is replaced.
+	/// </summary>
+	/// <returns>Whether the installation has the 64-bit binaries now.</returns>
+	public static bool Add64BitBinaries(string? vanillaPath, string installPath)
+	{
+		if (Has64BitBinaries(installPath)) return true;
+		if (string.IsNullOrEmpty(vanillaPath) || !Has64BitBinaries(vanillaPath)) return false;
+		if (string.Equals(Path.GetFullPath(vanillaPath).TrimEnd('\\', '/'), Path.GetFullPath(installPath).TrimEnd('\\', '/'),
+			StringComparison.OrdinalIgnoreCase)) return false;
+
+		var source = Path.Combine(vanillaPath, "bin", "win64");
+		foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+		{
+			var target = Path.Combine(installPath, "bin", "win64", Path.GetRelativePath(source, file));
+			if (File.Exists(target)) continue;
+			Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+			File.Copy(file, target);
+		}
+		var executable = Path.Combine(vanillaPath, "gmod_win64.exe");
+		if (File.Exists(executable) && !File.Exists(Path.Combine(installPath, "gmod_win64.exe")))
+		{
+			File.Copy(executable, Path.Combine(installPath, "gmod_win64.exe"));
+		}
+		return Has64BitBinaries(installPath);
+	}
+
+	/// <summary>
 	/// Reads the Steam ACF manifest to determine the game version based on the BetaKey.
 	/// </summary>
 	/// <param name="installPath">The game installation path (e.g., F:\Steam\steamapps\common\GarrysMod)</param>
@@ -191,15 +222,19 @@ public static class GarrysModUtility
 	/// Get the path to the game executable (gmod.exe or hl2.exe) within the current installation.
 	/// </summary>
 	/// <returns>The full path to the executable, or null if not found.</returns>
-	public static string? FindGameExecutable()
+	public static string? FindGameExecutable() => FindGameExecutable(GarrysModUtility.GetThisInstallFolder());
+
+	/// <summary>The game executable of an installation, or null.</summary>
+	public static string? FindGameExecutable(string execPath)
 	{
-		// Get the launcher's current directory from the centralized utility.
-		var execPath = GarrysModUtility.GetThisInstallFolder();
+		// gmod_win64.exe is the 64-bit game now; bin/win64/gmod.exe was the
+		// x86-64 branch's, and an installation updated from that keeps the old
+		// file, which no longer matches the game's other binaries.
 		var candidates = new[]
 		{
 			Path.Combine(execPath, "patcherlauncher.exe"),
-			Path.Combine(execPath, "bin", "win64", "gmod.exe"),
 			Path.Combine(execPath, "gmod_win64.exe"),
+			Path.Combine(execPath, "bin", "win64", "gmod.exe"),
 			Path.Combine(execPath, "bin", "gmod.exe"),
 			Path.Combine(execPath, "gmod.exe"),
 			Path.Combine(execPath, "hl2.exe")

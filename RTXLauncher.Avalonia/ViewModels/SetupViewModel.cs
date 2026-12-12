@@ -312,7 +312,8 @@ public partial class SetupViewModel : PageViewModel
 			await DialogUtility.ShowErrorAsync(
 				"64-bit Garry's Mod needed",
 				"This Garry's Mod installation has no 64-bit binaries (gmod_win64.exe and bin/win64), which OpenRemix needs.\n\n" +
-				"Update Garry's Mod through Steam (the main branch includes them), then run the setup again.");
+				"Update Garry's Mod through Steam, then run the setup again. The main branch includes them: " +
+				"if a beta is selected (Properties → Betas), set it to None.");
 			progressHandle.Report(new InstallProgressReport
 			{
 				Message = "Installation cancelled: Garry's Mod has no 64-bit binaries.",

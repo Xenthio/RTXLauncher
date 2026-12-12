@@ -99,12 +99,18 @@ public class QuickInstallService
 
 		// OpenRemix runs in the 64-bit game, through its shader API proxy: the
 		// main branch ships the 64-bit binaries beside its 32-bit ones, as the
-		// x86-64 branch does.
+		// x86-64 branch did. An installation made before that has none: it
+		// takes them from the Garry's Mod installation.
 		if (!GarrysModUtility.Has64BitBinaries(installDir))
 		{
-			throw new InvalidOperationException(
-				"This Garry's Mod installation has no 64-bit binaries (gmod_win64.exe and bin/win64), which OpenRemix needs. " +
-				"Update Garry's Mod through Steam and run the setup again.");
+			progress.Report(new InstallProgressReport { Message = "Adding the 64-bit game from the Garry's Mod installation...", Percentage = 28 });
+			var vanillaDir = GarrysModUtility.GetVanillaInstallFolder(manualVanillaPath);
+			if (!await Task.Run(() => GarrysModUtility.Add64BitBinaries(vanillaDir, installDir)))
+			{
+				throw new InvalidOperationException(
+					"Neither this installation nor Steam's Garry's Mod has the 64-bit game (gmod_win64.exe and bin/win64), which OpenRemix needs. " +
+					"Update Garry's Mod through Steam (on the main branch, not a beta) and run the setup again.");
+			}
 		}
 
 		// Step 3: Install the OpenRemix runtime (from local zip or GitHub)
