@@ -238,6 +238,12 @@ public class MountingService
 			"Source content uses mount.cfg; separate mount-hl2rtx-* addon folders are intentionally not created.",
 			6);
 		var layout = Hl2RtxMountService.ValidateLayout(installPath, gmodPath);
+		if (!Directory.Exists(layout.CompatibilityAddonPath))
+		{
+			log.Write(
+				$"OpenRemix installation without the Fixes package: creating {layout.CompatibilityAddonPath} for the overlay.");
+			Directory.CreateDirectory(layout.CompatibilityAddonPath);
+		}
 		LogHl2RtxPathState(log, "HL2 RTX content", layout.SourceContentPath);
 		LogHl2RtxPathState(log, "HL2 model content", Path.GetDirectoryName(layout.Hl2MiscVpkPath)!);
 		LogHl2RtxPathState(log, "Compatibility addon", layout.CompatibilityAddonPath);
@@ -365,6 +371,8 @@ public class MountingService
 				mountConfigPath, updatedMountConfig);
 			mountConfigCommitted = true;
 			log.Write($"Committed mount.cfg atomically: {mountConfigPath}");
+			Hl2RtxMountService.WriteViewModelScript(layout.CompatibilityAddonPath);
+			log.Write($"Wrote the view model script: {Hl2RtxMountService.ViewModelScriptPath}");
 			LogHl2RtxMountConfigState(
 				log, mountConfigPath, mountEntries);
 
